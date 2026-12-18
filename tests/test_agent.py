@@ -14,7 +14,10 @@ from research_agent.agents.state import SAFE_WORKFLOW_STEPS
 from research_agent.core.config import Settings
 from research_agent.core.exceptions import LLMUnavailableError
 from research_agent.main import create_app
-from research_agent.services.llm_service import QA_REFUSAL_ANSWER
+from research_agent.services.llm_service import (
+    QA_REFUSAL_ANSWER,
+    build_rewrite_messages,
+)
 from tests.test_qa import (
     FakeEmbeddingService,
     UnavailableEmbeddingService,
@@ -23,6 +26,11 @@ from tests.test_qa import (
 )
 
 pytestmark = pytest.mark.anyio
+
+
+def test_rewrite_output_language_can_force_english() -> None:
+    messages = build_rewrite_messages("这个系统怎么处理堵车？", "en")
+    assert "必须输出英文检索查询" in messages[0]["content"]
 
 AGENT_URL = "/api/v1/agent/ask"
 DEFAULT_ANSWER = "根据证据，改写后的查询检索到了相关实验记录。"

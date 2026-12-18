@@ -143,7 +143,7 @@ class Settings(BaseSettings):
         description="LLM 温度。",
     )
     llm_max_tokens: int = Field(
-        default=512,
+        default=1024,
         ge=1,
         description="LLM 最大输出 token 数。",
     )
@@ -161,6 +161,10 @@ class Settings(BaseSettings):
         default=500,
         ge=1,
         description="改写查询的最大字符数。",
+    )
+    rewrite_output_language: Literal["auto", "zh", "en"] = Field(
+        default="auto",
+        description="改写查询语言：auto 保留原语言，zh/en 强制指定。",
     )
     agent_top_k: int = Field(
         default=5,

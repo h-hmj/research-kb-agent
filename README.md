@@ -620,7 +620,7 @@ StateGraph，仅推理模型用 Fake 替代。
 预期结果（具体以实际执行为准）：
 
 ```text
-149 passed
+151 passed
 ```
 
 ## 数据目录说明
@@ -715,10 +715,11 @@ data/
 | `LLM_API_KEY` | 空 | 仅本地服务需要时设置 |
 | `LLM_TIMEOUT_SECONDS` | `60` | 调用超时 |
 | `LLM_TEMPERATURE` | `0.0` | 生成温度 |
-| `LLM_MAX_TOKENS` | `512` | 最大输出 token |
+| `LLM_MAX_TOKENS` | `1024` | 最大输出 token |
 | `ENABLE_QUERY_REWRITE` | `true` | 全局是否允许问题改写 |
 | `MAX_QUERY_REWRITE_ATTEMPTS` | `1` | 只允许 0 或 1 |
 | `REWRITE_MAX_CHARS` | `500` | 改写查询最大字符数 |
+| `REWRITE_OUTPUT_LANGUAGE` | `auto` | `auto`/`zh`/`en`；英文论文可设 `en` |
 | `AGENT_TOP_K` | `5` | Agent 默认检索数量，最大 20 |
 | `AGENT_MAX_CONTEXT_CHARS` | `6000` | Agent 证据文本总上限 |
 | `AGENT_TRACE_ENABLED` | `true` | 是否返回安全工作流摘要 |
@@ -754,6 +755,7 @@ $env:LLM_BASE_URL = "http://127.0.0.1:11434/v1"
 $env:LLM_MODEL = "qwen2.5:3b-instruct"
 $env:ENABLE_QUERY_REWRITE = "true"
 $env:MAX_QUERY_REWRITE_ATTEMPTS = "1"
+$env:REWRITE_OUTPUT_LANGUAGE = "auto"
 $env:AGENT_TOP_K = "5"
 $env:MAX_MEETING_CONTEXT_CHARS = "16000"
 $env:ENABLE_STREAMING = "true"
@@ -1693,7 +1695,7 @@ manifest 中该文档的全部记录
 - 删除后不能再访问
 - 路径片段不能绕过 UUID 校验
 
-后端完整测试总数为 **149 passed**，包含前八阶段全部回归。
+后端完整测试总数为 **151 passed**，包含前八阶段全部回归。
 
 第九阶段前端使用 Vitest，新增 11 个测试：
 
@@ -1702,6 +1704,20 @@ manifest 中该文档的全部记录
 - FastAPI `detail` 错误转换
 - `X-Request-ID` 保存
 - 文件大小、百分比、截断和日期格式化
+
+P0 演示稳定性加固新增 2 个后端测试：
+
+- checklist 首次返回非法 JSON 时，自动追加一次修复提示并重试，第二次成功
+- `REWRITE_OUTPUT_LANGUAGE=en` 时，改写 Prompt 强制输出英文检索查询
+
+P0 真实本地模型验证（`qwen2.5:3b-instruct`，宿主机临时后端）：
+
+- checklist 最初失败的原因是 `LLM_MAX_TOKENS=256` 截断了 JSON，不是重试逻辑；
+  将默认值提高为 `1024` 并限制最多 6 个条目后，DMPC 论文 checklist 返回 200
+- `REWRITE_OUTPUT_LANGUAGE=en` 下“如果前面堵车了，系统会怎么调整车队？”触发
+  `rewrite_query → retrieve_retry → answer`，最终 `answered`
+- 另外两道改写测试题也触发了改写，但 3B 模型最终仍拒答；因此不能宣称
+  3B 模型的改写成功率已稳定
 
 完整运行：
 
@@ -1858,6 +1874,8 @@ docker compose config
   上传/索引、检索和 retrieval 评测已通过 nginx 验证。
 - nginx SSE 已验证能收到 workflow 事件和 heartbeat；因 Ollama 未启动，
   真实回答 token/final 尚未验证。
+- P0 的 checklist JSON 重试和 `REWRITE_OUTPUT_LANGUAGE` 代码已重新构建进
+  Docker 后端镜像；容器内 DMPC checklist 已实际返回 200 success。
 - 当前运行容器内的 sample 文档是本轮验证时上传的合成 PDF，不是用户论文。
 - 当前尚未实现生产级监控、分布式追踪、限流或用户鉴权。
 
@@ -1973,7 +1991,7 @@ docker compose config
 
 ## 第九阶段验收标准
 
-- [x] 后端 149 passed，前八阶段全部回归通过
+- [x] 后端 151 passed，前八阶段全部回归通过
 - [x] 新增 PDF 预览接口，共 4 个后端测试
 - [x] 前端 TypeScript 严格模式和 `noUncheckedIndexedAccess`
 - [x] 前端无 `any`，API 数据有明确类型

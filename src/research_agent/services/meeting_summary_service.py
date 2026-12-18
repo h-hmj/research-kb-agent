@@ -22,7 +22,7 @@ from ..schemas.tools import (
     MeetingSummaryToolArgs,
 )
 from ..tools.base import ToolOutcome
-from .llm_service import LLMService
+from .llm_service import LLMService, build_json_repair_messages
 
 MEETING_INVALID_DETAIL = (
     "本地 LLM 返回的组会总结格式无效，请稍后重试。"
@@ -129,14 +129,26 @@ class MeetingSummaryService:
                 "meeting_text 超过上下文上限，请分批提交。"
             )
 
-        raw = await self._llm.complete(
-            build_meeting_messages(arguments, segments)
-        )
-        data = _parse_json_object(raw)
-        try:
-            output = MeetingLLMOutput.model_validate(data)
-        except ValidationError as exc:
-            raise ToolOutputInvalidError(MEETING_INVALID_DETAIL) from exc
+        messages = build_meeting_messages(arguments, segments)
+        raw = await self._llm.complete(messages)
+        output: MeetingLLMOutput
+        for attempt in range(2):
+            try:
+                data = _parse_json_object(raw)
+                output = MeetingLLMOutput.model_validate(data)
+                break
+            except (ToolOutputInvalidError, ValidationError) as exc:
+                if attempt == 1:
+                    raise ToolOutputInvalidError(
+                        MEETING_INVALID_DETAIL
+                    ) from exc
+                raw = await self._llm.complete(
+                    build_json_repair_messages(
+                        messages,
+                        raw,
+                        MEETING_INVALID_DETAIL,
+                    )
+                )
 
         segment_map = {
             segment.segment_id: segment for segment in segments

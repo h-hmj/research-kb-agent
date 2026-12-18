@@ -18,7 +18,7 @@ from ..schemas.tools import (
 )
 from ..tools.base import ToolOutcome
 from .citation_service import CitationService
-from .llm_service import LLMService
+from .llm_service import LLMService, build_json_repair_messages
 from .qa_service import QAService
 from .retrieval_service import RetrievalService
 
@@ -77,6 +77,7 @@ def build_checklist_messages(
         '"content":"准备……","priority":"high",'
         '"evidence_ids":["evidence-1"]}],'
         '"notes":[]}\n'
+        "最多生成 6 个条目，避免输出过长；"
         "category 只能是 preparation/operation/recording/review；"
         "priority 只能是 high/medium/low；"
         "evidence_ids 只能使用上面实际出现的 evidence-N。"
@@ -127,24 +128,35 @@ class ChecklistService:
                 refusal_reason=CHECKLIST_NO_EVIDENCE_REASON,
             )
 
-        raw = await self._llm.complete(
-            build_checklist_messages(arguments, evidence)
-        )
-        data = _parse_json_object(raw)
-        if data.get("status") == "refused":
-            return ToolOutcome(
-                status="refused",
-                result={"checklist": []},
-                llm_called=True,
-                retrieval_count=retrieval_count,
-                evidence_count=evidence_count,
-                refusal_reason=CHECKLIST_MODEL_REFUSAL_REASON,
-            )
-
-        try:
-            output = ChecklistLLMOutput.model_validate(data)
-        except ValidationError as exc:
-            raise ToolOutputInvalidError(CHECKLIST_INVALID_DETAIL) from exc
+        messages = build_checklist_messages(arguments, evidence)
+        raw = await self._llm.complete(messages)
+        output: ChecklistLLMOutput
+        for attempt in range(2):
+            try:
+                data = _parse_json_object(raw)
+                if data.get("status") == "refused":
+                    return ToolOutcome(
+                        status="refused",
+                        result={"checklist": []},
+                        llm_called=True,
+                        retrieval_count=retrieval_count,
+                        evidence_count=evidence_count,
+                        refusal_reason=CHECKLIST_MODEL_REFUSAL_REASON,
+                    )
+                output = ChecklistLLMOutput.model_validate(data)
+                break
+            except (ToolOutputInvalidError, ValidationError) as exc:
+                if attempt == 1:
+                    raise ToolOutputInvalidError(
+                        CHECKLIST_INVALID_DETAIL
+                    ) from exc
+                raw = await self._llm.complete(
+                    build_json_repair_messages(
+                        messages,
+                        raw,
+                        CHECKLIST_INVALID_DETAIL,
+                    )
+                )
 
         item_ids: set[str] = set()
         evidence_map = {

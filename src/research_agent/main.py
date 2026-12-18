@@ -105,6 +105,7 @@ def create_app(
         timeout_seconds=settings.llm_timeout_seconds,
         temperature=settings.llm_temperature,
         max_tokens=settings.llm_max_tokens,
+        rewrite_output_language=settings.rewrite_output_language,
     )
     llm = MeteredLLMService(base_llm, metrics)
     citation_service = CitationService(

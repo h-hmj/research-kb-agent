@@ -60,11 +60,14 @@ class ToolFakeLLM:
     complete_text: str = ""
     complete_available: bool = True
     complete_calls: list[list[dict[str, str]]] = field(default_factory=list)
+    complete_texts: list[str] = field(default_factory=list)
 
     async def complete(self, messages: list[dict[str, str]]) -> str:
         self.complete_calls.append(messages)
         if not self.complete_available:
             raise LLMUnavailableError("complete unavailable")
+        if self.complete_texts:
+            return self.complete_texts.pop(0)
         return self.complete_text
 
     async def answer(self, question: str, evidence: list) -> str:
@@ -309,6 +312,25 @@ async def test_checklist_success_with_server_citations(
     assert payload["workflow"]["evidence_count"] >= 1
     assert len(tools.llm.complete_calls) == 1
     assert_safe_workflow(payload)
+
+
+async def test_checklist_repairs_invalid_json_once(
+    tools: ToolContext,
+) -> None:
+    document = await upload_pdf(tools.client, ["alpha alpha"])
+    await index_document(tools.client, document["id"])
+    tools.llm.complete_texts = ["not json", checklist_json()]
+
+    payload = await run_tool(
+        tools.client,
+        "generate_experiment_checklist",
+        {"experiment_goal": "alpha"},
+    )
+
+    assert payload["status"] == "success"
+    assert len(tools.llm.complete_calls) == 2
+    repair_message = tools.llm.complete_calls[1][-1]["content"]
+    assert "上一次输出不符合要求" in repair_message
 
 
 async def test_checklist_forged_evidence_id_returns_503(

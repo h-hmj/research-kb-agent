@@ -28,15 +28,49 @@ REWRITE_SYSTEM_PROMPT = """你是科研知识库检索问题改写器。
 不要只做中文同义改写。"""
 
 
-def build_rewrite_messages(original_question: str) -> list[dict[str, str]]:
+def build_rewrite_messages(
+    original_question: str,
+    output_language: str = "auto",
+) -> list[dict[str, str]]:
     """构造问题改写消息；不携带证据，也不暴露给客户端。"""
+    system_prompt = REWRITE_SYSTEM_PROMPT
+    if output_language == "en":
+        system_prompt += (
+            "\n本次必须输出英文检索查询，即使原始问题是中文；"
+            "保留 DMPC、CAV、HDV、platoon、signalized intersection 等论文术语。"
+        )
+    elif output_language == "zh":
+        system_prompt += "\n本次必须输出中文检索查询。"
     return [
-        {"role": "system", "content": REWRITE_SYSTEM_PROMPT},
+        {"role": "system", "content": system_prompt},
         {
             "role": "user",
             "content": (
                 f"原始问题：\n{original_question}\n\n"
                 "只输出用于检索的改写问题。"
+            ),
+        },
+    ]
+
+
+def build_json_repair_messages(
+    messages: list[dict[str, str]],
+    previous_output: str,
+    reason: str,
+) -> list[dict[str, str]]:
+    """在同一次工具请求内构造一次 JSON 修复提示，不扩大工具权限。"""
+    return [
+        *messages,
+        {
+            "role": "assistant",
+            "content": previous_output[:6000],
+        },
+        {
+            "role": "user",
+            "content": (
+                f"上一次输出不符合要求：{reason}\n"
+                "请只输出一个合法 JSON 对象，不要 Markdown、代码块或解释文字；"
+                "必须严格遵守原消息中的字段、枚举、数量和引用 ID 规则。"
             ),
         },
     ]
@@ -115,6 +149,7 @@ class OpenAICompatibleLLMService:
         timeout_seconds: float = 60.0,
         temperature: float = 0.0,
         max_tokens: int = 512,
+        rewrite_output_language: str = "auto",
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._model = model
@@ -122,6 +157,7 @@ class OpenAICompatibleLLMService:
         self._timeout = timeout_seconds
         self._temperature = temperature
         self._max_tokens = max_tokens
+        self._rewrite_output_language = rewrite_output_language
 
     async def answer(
         self,
@@ -133,7 +169,9 @@ class OpenAICompatibleLLMService:
 
     async def rewrite(self, question: str) -> str:
         """改写检索问题，不生成回答。"""
-        return await self._complete(build_rewrite_messages(question))
+        return await self._complete(
+            build_rewrite_messages(question, self._rewrite_output_language)
+        )
 
     async def complete(self, messages: list[dict[str, str]]) -> str:
         """执行一次受控 Chat Completions，供结构化工具复用。"""

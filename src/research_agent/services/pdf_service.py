@@ -1,6 +1,7 @@
 """基于 PyMuPDF 的 PDF 逐页文本解析。"""
 
 import logging
+import unicodedata
 
 import pymupdf
 
@@ -29,7 +30,9 @@ class PDFService:
 
                 pages: list[DocumentPage] = []
                 for page_number, page in enumerate(document, start=1):
-                    text = page.get_text("text") or ""
+                    # NFKC 将 CJK 部首变体字（如 ⼈/⾃/⼒）归一到常用码位，
+                    # 避免污染嵌入检索与关键词评测的字面匹配。
+                    text = unicodedata.normalize("NFKC", page.get_text("text") or "")
                     pages.append(
                         DocumentPage(
                             page_number=page_number,
