@@ -14,6 +14,10 @@ unanswerable 题，不能直接作为正式评测结论；使用前必须核对�
 统一标记为“人工确认”的正式演示版本；原草稿仍保留在 `user_eval_draft.jsonl`。
 如果后续抽查发现题目错误，应修改 `user_eval_confirmed.jsonl` 并重新评测。
 
+`user_eval_demo.jsonl` 是从确认集抽出的 12 道快速演示题（10 answerable、2
+unanswerable），用于避免 24 题全量 QA/compare 在 nginx 300 秒代理超时；
+它不是正式全量评测结果。
+
 ## 运行示例前
 
 1. 上传同目录的 `sample_experiment.pdf`，文件名必须是 `sample_experiment.pdf`。
