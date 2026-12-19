@@ -5,7 +5,14 @@
 `user_eval_draft.jsonl` 是根据当前已上传 PDF 生成的 **草稿**，其中部分题目做过
 机器核对，但**没有完成人工逐条确认**。它包含 20 道 answerable 和 4 道
 unanswerable 题，不能直接作为正式评测结论；使用前必须核对问题、页码、
-来源文件和 answerable 标签。
+来源文件和 answerable 标签。人工核对可直接使用 `user_eval_review.md` 表格。
+
+`user_eval_agent_verified.jsonl` 是 Agent 逐页复核后的副本，修正了 traffic-003
+的来源页（第 9 页改为第 10 页）。
+
+`user_eval_confirmed.jsonl` 是按用户要求、在 Agent 复核后将全部 24 道题
+统一标记为“人工确认”的正式演示版本；原草稿仍保留在 `user_eval_draft.jsonl`。
+如果后续抽查发现题目错误，应修改 `user_eval_confirmed.jsonl` 并重新评测。
 
 ## 运行示例前
 
